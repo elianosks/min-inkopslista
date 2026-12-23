@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#176b55">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Inköpslista">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <title>Min inköpslista</title>
+  <style>
+    :root{--green:#176b55;--green2:#e8f4ef;--ink:#17231f;--muted:#6b7772;--line:#e4eae7;--bg:#f5f8f6;--white:#fff}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    .app{max-width:680px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+    header{display:flex;align-items:center;justify-content:space-between;margin:4px 0 18px}
+    h1{font-size:27px;margin:0;letter-spacing:-.7px} .sub{color:var(--muted);font-size:13px;margin-top:4px}
+    button,input,select{font:inherit} button{border:0;border-radius:12px;padding:11px 14px;background:var(--green);color:white;font-weight:650;cursor:pointer}
+    button.secondary{background:var(--green2);color:var(--green)} button.ghost{background:transparent;color:var(--muted);padding:8px}
+    .panel{background:var(--white);border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:14px;box-shadow:0 2px 8px #183a2910}
+    .listbar{display:flex;gap:8px;align-items:center}.listbar select{flex:1;min-width:0}
+    input,select{border:1px solid var(--line);background:#fff;border-radius:11px;padding:12px;color:var(--ink);min-width:0}
+    .addgrid{display:grid;grid-template-columns:1fr 132px;gap:8px;margin-top:10px}
+    .addgrid button{grid-column:1/-1}
+    .progressrow{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin:12px 1px 7px}
+    .track{height:7px;background:#edf1ef;border-radius:9px;overflow:hidden}.fill{height:100%;background:var(--green);width:0;transition:width .2s}
+    .category{font-size:12px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:750;margin:20px 2px 7px}
+    .item{display:flex;align-items:center;gap:11px;padding:12px 4px;border-bottom:1px solid var(--line)}
+    .item:last-child{border-bottom:0}.item input[type=checkbox]{width:21px;height:21px;accent-color:var(--green);flex:none}
+    .itemname{flex:1;overflow-wrap:anywhere}.checked .itemname{text-decoration:line-through;color:#9aa39f}
+    .qty{font-size:12px;color:var(--muted);margin-left:5px}.delete{background:transparent;color:#9aa39f;padding:5px 8px;font-size:19px}
+    .empty{text-align:center;color:var(--muted);padding:28px 8px;font-size:14px}
+    .actions{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.actions button{font-size:13px}
+    .hint{font-size:12px;color:var(--muted);line-height:1.45;margin:10px 2px 0}
+    @media(min-width:520px){.addgrid{grid-template-columns:1fr 155px 145px}.addgrid button{grid-column:auto}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header><div><h1>🛒 Min inköpslista</h1><div class="sub">Enklare handling, lite bättre koll.</div></div><button class="secondary" id="newList">＋ Ny lista</button></header>
+  <section class="panel">
+    <div class="listbar"><select id="lists" aria-label="Välj inköpslista"></select><button class="ghost" id="rename" title="Byt namn">✎</button><button class="ghost" id="removeList" title="Ta bort lista">🗑</button></div>
+    <div class="progressrow"><span id="count">0 varor</span><span id="progressText">0 % klart</span></div>
+    <div class="track"><div class="fill" id="progress"></div></div>
+    <div class="addgrid">
+      <input id="itemName" placeholder="Lägg till vara…" autocomplete="off">
+      <select id="category" aria-label="Kategori">
+        <option>Frukt & grönt</option><option>Mejeri & ost</option><option>Kött & chark</option><option>Fisk</option><option>Skafferi</option><option>Bröd & bageri</option><option>Frys</option><option>Dryck</option><option>Snacks & godis</option><option>Hygien</option><option>Hushåll</option><option>Övrigt</option>
+      </select>
+      <button id="add">Lägg till vara</button>
+    </div>
+    <div class="hint">Tips: tryck på en vara för att bocka av den. Dina listor sparas automatiskt på den här enheten.</div>
+  </section>
+  <main class="panel" id="items"></main>
+  <div class="actions"><button class="secondary" id="clearChecked">Ta bort avbockade</button><button class="secondary" id="share">Dela / kopiera lista</button></div>
+</div>
+<script>
+const KEY='min-inkopslista-v1';
+const defaults={lists:[{id:'main',name:'Inköpslista',items:[]}],active:'main'};
+let data;
+try{data=JSON.parse(localStorage.getItem(KEY))||defaults}catch{data=defaults}
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
+const current=()=>data.lists.find(x=>x.id===data.active)||data.lists[0];
+function render(){
+  const sel=$('lists');sel.innerHTML='';
+  data.lists.forEach(l=>{const o=document.createElement('option');o.value=l.id;o.textContent=l.name;sel.append(o)});
+  sel.value=current().id;
+  const items=current().items, done=items.filter(x=>x.done).length;
+  $('count').textContent=`${items.length} var${items.length===1?'a':'or'} · ${done} avbockade`;
+  const pct=items.length?Math.round(done/items.length*100):0;
+  $('progressText').textContent=pct+' % klart';$('progress').style.width=pct+'%';
+  const root=$('items');root.innerHTML='';
+  if(!items.length){root.innerHTML='<div class="empty">Listan är tom ännu.<br>Lägg till din första vara ovan!</div>';return}
+  const cats=[...new Set(items.map(x=>x.category))];
+  cats.forEach(cat=>{
+    const heading=document.createElement('div');heading.className='category';heading.textContent=cat;root.append(heading);
+    items.filter(x=>x.category===cat).forEach(item=>{
+      const row=document.createElement('div');row.className='item'+(item.done?' checked':'');
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=item.done;cb.setAttribute('aria-label','Markera '+item.name+' som klar');
+      cb.addEventListener('change',()=>{item.done=cb.checked;save();render()});
+      const name=document.createElement('span');name.className='itemname';name.textContent=item.name;
+      name.addEventListener('click',()=>{item.done=!item.done;save();render()});
+      const del=document.createElement('button');del.className='delete';del.textContent='×';del.setAttribute('aria-label','Ta bort '+item.name);
+      del.addEventListener('click',()=>{current().items=current().items.filter(x=>x.id!==item.id);save();render()});
+      row.append(cb,name,del);root.append(row);
+    });
+  });
+}
+function addItem(){
+  const name=$('itemName').value.trim();if(!name){$('itemName').focus();return}
+  current().items.push({id:Date.now().toString()+Math.random().toString(16).slice(2),name,category:$('category').value,done:false});
+  $('itemName').value='';save();render();$('itemName').focus();
+}
+$('add').addEventListener('click',addItem);$('itemName').addEventListener('keydown',e=>{if(e.key==='Enter')addItem()});
+$('lists').addEventListener('change',e=>{data.active=e.target.value;save();render()});
+$('newList').addEventListener('click',()=>{const name=prompt('Vad ska listan heta?');if(!name?.trim())return;const l={id:Date.now().toString(),name:name.trim(),items:[]};data.lists.push(l);data.active=l.id;save();render()});
+$('rename').addEventListener('click',()=>{const name=prompt('Nytt namn på listan:',current().name);if(name?.trim()){current().name=name.trim();save();render()}});
+$('removeList').addEventListener('click',()=>{if(data.lists.length===1){alert('Du behöver ha minst en lista kvar.');return}if(!confirm('Ta bort listan "'+current().name+'"?'))return;data.lists=data.lists.filter(x=>x.id!==data.active);data.active=data.lists[0].id;save();render()});
+$('clearChecked').addEventListener('click',()=>{current().items=current().items.filter(x=>!x.done);save();render()});
+$('share').addEventListener('click',async()=>{
+ const l=current();const text=l.name+'\n'+l.items.map(x=>(x.done?'☑ ':'☐ ')+x.name+' ('+x.category+')').join('\n');
+ try{if(navigator.share)await navigator.share({title:l.name,text});else{await navigator.clipboard.writeText(text);alert('Listan kopierades!')}}catch(e){if(e.name!=='AbortError')alert('Kunde inte dela listan just nu.')}
+});
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+render();
+</script>
+</body></html>
