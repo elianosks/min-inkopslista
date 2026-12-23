@@ -23,6 +23,7 @@
     input,select{border:1px solid var(--line);background:#fff;border-radius:11px;padding:12px;color:var(--ink);min-width:0}
     .addgrid{display:grid;grid-template-columns:1fr 132px;gap:8px;margin-top:10px}
     .addgrid button{grid-column:1/-1}
+    .auto-label{border:1px solid var(--line);background:#f8faf9;border-radius:11px;padding:12px;color:var(--muted);font-size:13px;display:flex;align-items:center}
     .progressrow{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin:12px 1px 7px}
     .track{height:7px;background:#edf1ef;border-radius:9px;overflow:hidden}.fill{height:100%;background:var(--green);width:0;transition:width .2s}
     .category{font-size:12px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:750;margin:20px 2px 7px}
@@ -33,7 +34,7 @@
     .empty{text-align:center;color:var(--muted);padding:28px 8px;font-size:14px}
     .actions{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.actions button{font-size:13px}
     .hint{font-size:12px;color:var(--muted);line-height:1.45;margin:10px 2px 0}
-    @media(min-width:520px){.addgrid{grid-template-columns:1fr 155px 145px}.addgrid button{grid-column:auto}}
+    @media(min-width:520px){.addgrid{grid-template-columns:1fr 155px}.addgrid button{grid-column:auto}}
   </style>
 </head>
 <body>
@@ -45,11 +46,10 @@
     <div class="track"><div class="fill" id="progress"></div></div>
     <div class="addgrid">
       <input id="itemName" placeholder="Lägg till vara…" autocomplete="off">
-      <select id="category" aria-label="Kategori">
-        <option>Frukt & grönt</option><option>Mejeri & ost</option><option>Kött & chark</option><option>Fisk</option><option>Skafferi</option><option>Bröd & bageri</option><option>Frys</option><option>Dryck</option><option>Snacks & godis</option><option>Hygien</option><option>Hushåll</option><option>Övrigt</option>
-      </select>
+      <span class="auto-label" aria-live="polite">Automatisk kategori</span>
       <button id="add">Lägg till vara</button>
     </div>
+    <div class="hint" id="categoryHint">Kategorin väljs automatiskt utifrån varans namn. Du kan alltid ändra den manuellt.</div>
     <div class="hint">Tips: tryck på en vara för att bocka av den. Dina listor sparas automatiskt på den här enheten.</div>
   </section>
   <main class="panel" id="items"></main>
@@ -88,12 +88,37 @@ function render(){
     });
   });
 }
+const categoryRules = [
+  ['Frukt & grönt', /\b(äpple|äpplen|banan|bananer|päron|apelsin|citron|lime|vindruv|jordgubb|blåbär|hallon|avokado|tomat|gurka|paprika|morot|potatis|lök|vitlök|sallad|spenat|broccoli|blomkål|zucchini|champinjon|svamp|majs|gurka|frukt|grönsak|sötpotatis)\b/i],
+  ['Mejeri & ost', /\b(mjölk|lättmjölk|standardmjölk|grädde|matlagningsgrädde|vispgrädde|crème fraiche|creme fraiche|gräddfil|fil|yoghurt|kvarg|kesella|smör|margarin|ost|riven ost|mozzarella|fetaost|halloumi|ägg|äggvita|äggula)\b/i],
+  ['Kött & chark', /\b(nötfärs|blandfärs|fläskfärs|köttfärs|kyckling|kycklingfilé|kycklingfärs|fläsk|fläskfilé|fläskkotlett|nötkött|lövbiff|biff|entrecôte|entrecote|kött|bacon|skinka|korv|falukorv|salami|köttbullar|kassler|chorizo|kalkon)\b/i],
+  ['Fisk', /\b(lax|torsk|sej|kolja|fisk|räkor|kräftor|musslor|tonfisk|sill|makrill|fiskpinnar|surimi)\b/i],
+  ['Bröd & bageri', /\b(bröd|limpa|frallor|fralla|toast|rostbröd|knäckebröd|baguette|tortilla|wraps|pitabröd|hamburgerbröd|korvbröd|kanelbulle|bulle|croissant|vetemjöl|jäst)\b/i],
+  ['Frys', /\b(glass|frysta|fryst|fryspizza|pommes|french fries|isglass|frysta bär|frysta grönsaker|pyttipanna|fiskgratäng)\b/i],
+  ['Dryck', /\b(vatten|mineralvatten|läsk|cola|pepsi|fanta|sprite|juice|saft|kaffe|te|energidryck|mjölkchokladdryck|must|dryck)\b/i],
+  ['Snacks & godis', /\b(chips|dip|godis|choklad|lakrits|lösgodis|popcorn|nötter|kex|kakor|glassrån|ostbågar|ostkrokar|cheez doodles)\b/i],
+  ['Hygien', /\b(tandkräm|tandborste|schampo|balsam|duschkräm|tvål|deo|deodorant|rakblad|rakhyvel|rakskum|bindor|tamponger|mensskydd|hudkräm|ansiktskräm|toalettpapper|våtservetter|bomull|plåster)\b/i],
+  ['Hushåll', /\b(diskmedel|diskmaskinstabletter|maskindisk|tvättmedel|sköljmedel|rengöring|allrengöring|toalettrengöring|hushållspapper|soppåsar|påse|folie|plastfolie|bakplåtspapper|svamp|diskborste|dammsugarpåsar|batterier|glödlampa)\b/i],
+  ['Skafferi', /\b(pasta|spaghetti|makaroner|ris|nudlar|mjöl|socker|salt|peppar|olja|olivolja|vinäger|ättika|krossade tomater|tomatpuré|buljong|kokosmjölk|bönor|linser|kikärtor|havregryn|flingor|müsli|granola|sylt|honung|jordnötssmör|mjölmix|pesto|soja|ketchup|senap|majonnäs|sås|tacokrydda|krydda|bakpulver|vaniljsocker)\b/i]
+];
+function guessCategory(name){
+  const normalized=name.toLocaleLowerCase('sv-SE');
+  for(const [category, pattern] of categoryRules){if(pattern.test(normalized))return category;}
+  return 'Övrigt';
+}
 function addItem(){
   const name=$('itemName').value.trim();if(!name){$('itemName').focus();return}
-  current().items.push({id:Date.now().toString()+Math.random().toString(16).slice(2),name,category:$('category').value,done:false});
-  $('itemName').value='';save();render();$('itemName').focus();
+  const category=guessCategory(name);
+  current().items.push({id:Date.now().toString()+Math.random().toString(16).slice(2),name,category,done:false});
+  $('itemName').value='';$('categoryHint').textContent='Nästa vara kategoriseras automatiskt. Du kan alltid ändra kategori senare.';
+  save();render();$('itemName').focus();
 }
-$('add').addEventListener('click',addItem);$('itemName').addEventListener('keydown',e=>{if(e.key==='Enter')addItem()});
+$('add').addEventListener('click',addItem);
+$('itemName').addEventListener('input',()=>{
+ const name=$('itemName').value.trim();
+ $('categoryHint').textContent=name?'Föreslagen kategori: '+guessCategory(name):'Kategorin väljs automatiskt utifrån varans namn. Du kan alltid ändra den manuellt.';
+});
+$('itemName').addEventListener('keydown',e=>{if(e.key==='Enter')addItem()});
 $('lists').addEventListener('change',e=>{data.active=e.target.value;save();render()});
 $('newList').addEventListener('click',()=>{const name=prompt('Vad ska listan heta?');if(!name?.trim())return;const l={id:Date.now().toString(),name:name.trim(),items:[]};data.lists.push(l);data.active=l.id;save();render()});
 $('rename').addEventListener('click',()=>{const name=prompt('Nytt namn på listan:',current().name);if(name?.trim()){current().name=name.trim();save();render()}});
